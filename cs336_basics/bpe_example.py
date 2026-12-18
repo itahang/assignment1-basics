@@ -1,34 +1,41 @@
 import os
 
-def create_token_count(tokens:list[tuple[bytes,...]])->dict[tuple[bytes,...],int]:
-    pre_token_counts:dict[tuple[bytes,...],int] = {}
+
+def create_token_count(tokens: list[tuple[bytes, ...]]) -> dict[tuple[bytes, ...], int]:
+    pre_token_counts: dict[tuple[bytes, ...], int] = {}
     for tok in tokens:
         if tok not in pre_token_counts:
-            pre_token_counts[tok]=1
+            pre_token_counts[tok] = 1
         else:
-            pre_token_counts[tok]+=1
+            pre_token_counts[tok] += 1
     return pre_token_counts
+
 
 def pairs(pairs_count, txt, count):
     for f, s in zip(txt, txt[1:]):
         pair = (f, s)
         pairs_count[pair] = pairs_count.get(pair, 0) + count
 
-def populate_pc(pair_count:dict[tuple[bytes,...],int],token_counts:dict[tuple[bytes,...],int]):
-    for token,count in token_counts.items():
-        pairs(pair_count,token,count)
+
+def populate_pc(pair_count: dict[tuple[bytes, ...], int], token_counts: dict[tuple[bytes, ...], int]):
+    for token, count in token_counts.items():
+        pairs(pair_count, token, count)
     return pair_count
 
-def create_pre_tokens(text:str):
-    pre_tokens = [
-    tuple(bytes([b]) for b in token.encode("utf-8"))
-    for token in text.split(" ")]
+
+def create_pre_tokens(text: str):
+    pre_tokens = [tuple(bytes([b]) for b in token.encode("utf-8")) for token in text.split(" ")]
     return pre_tokens
 
-def get_max_pair(pair_count:dict[tuple[bytes,...],int]):
+
+def get_max_pair(pair_count: dict[tuple[bytes, ...], int]):
     return max(pair_count, key=lambda p: (pair_count[p], p))
 
-def replace_pair(token: tuple[bytes, ...],pair: tuple[bytes, ...],) -> tuple[bytes, ...]:
+
+def replace_pair(
+    token: tuple[bytes, ...],
+    pair: tuple[bytes, ...],
+) -> tuple[bytes, ...]:
     new_token = []
     i = 0
     while i < len(token):
@@ -39,7 +46,7 @@ def replace_pair(token: tuple[bytes, ...],pair: tuple[bytes, ...],) -> tuple[byt
             new_token.append(token[i])
             i += 1
     return tuple(new_token)
-    
+
 
 def merge(
     vocab: list[bytes],
@@ -70,15 +77,9 @@ def learn(text: str, iterations: int):
     return vocab, merges
 
 
-
-
-
 text = """low low low low low lower lower widest widest widest newest newest newest newest newest newest"""
 
-if __name__=="__main__":
-    v,m = learn(text,6)
-    print("Vocab: ",v[-6:])
-    print("Merges: ",m)
-
-
-
+if __name__ == "__main__":
+    v, m = learn(text, 6)
+    print("Vocab: ", v[-6:])
+    print("Merges: ", m)
