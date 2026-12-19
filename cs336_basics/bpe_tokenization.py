@@ -13,62 +13,62 @@ from rs_bpe import train_bpe
 PAT = re.compile(r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""")
 
 
-
 def find_chunk_boundaries(
-        file: BinaryIO,
-        desired_num_chunks: int,
-        split_special_token: bytes,
-    ) -> list[int]:
+    file: BinaryIO,
+    desired_num_chunks: int,
+    split_special_token: bytes,
+) -> list[int]:
 
-        file.seek(0, os.SEEK_END)
-        file_size = file.tell()
+    file.seek(0, os.SEEK_END)
+    file_size = file.tell()
 
-        chunk_size = file_size // desired_num_chunks
-        boundaries = [i * chunk_size for i in range(desired_num_chunks + 1)]
-        boundaries[-1] = file_size
+    chunk_size = file_size // desired_num_chunks
+    boundaries = [i * chunk_size for i in range(desired_num_chunks + 1)]
+    boundaries[-1] = file_size
 
-        mini_chunk_size = 4096
-        overlap = len(split_special_token) - 1
+    mini_chunk_size = 4096
+    overlap = len(split_special_token) - 1
 
-        for bi in range(1, len(boundaries) - 1):
-            position = boundaries[bi]
-            file.seek(position)
-            tail = b""
-            while True:
-                mini_chunk = file.read(mini_chunk_size)
-                if not mini_chunk:
-                    boundaries[bi] = file_size
-                    break
-                # keep the previous tail so a token split across two reads is still found
-                window = tail + mini_chunk
-                found_at = window.find(split_special_token)
-                if found_at != -1:
-                    boundaries[bi] = position - len(tail) + found_at
-                    break
-                position += len(mini_chunk)
-                tail = window[-overlap:] if overlap else b""
+    for bi in range(1, len(boundaries) - 1):
+        position = boundaries[bi]
+        file.seek(position)
+        tail = b""
+        while True:
+            mini_chunk = file.read(mini_chunk_size)
+            if not mini_chunk:
+                boundaries[bi] = file_size
+                break
+            # keep the previous tail so a token split across two reads is still found
+            window = tail + mini_chunk
+            found_at = window.find(split_special_token)
+            if found_at != -1:
+                boundaries[bi] = position - len(tail) + found_at
+                break
+            position += len(mini_chunk)
+            tail = window[-overlap:] if overlap else b""
 
-        return sorted(set(boundaries))
+    return sorted(set(boundaries))
+
 
 def _count_chunk(args) -> Counter:
-        input_path, start, end, special_tokens = args
-        with open(input_path, "rb") as f:
-            f.seek(start)
-            text = f.read(end - start).decode("utf-8")
+    input_path, start, end, special_tokens = args
+    with open(input_path, "rb") as f:
+        f.seek(start)
+        text = f.read(end - start).decode("utf-8")
 
-        text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
 
-        if special_tokens:
-            split_pat = "|".join(re.escape(s) for s in sorted(special_tokens, key=len, reverse=True))
-            documents = re.split(split_pat, text)
-        else:
-            documents = [text]
+    if special_tokens:
+        split_pat = "|".join(re.escape(s) for s in sorted(special_tokens, key=len, reverse=True))
+        documents = re.split(split_pat, text)
+    else:
+        documents = [text]
 
-        counts: Counter = Counter()
-        for doc in documents:
-            for m in PAT.finditer(doc):
-                counts[m.group()] += 1
-        return counts
+    counts: Counter = Counter()
+    for doc in documents:
+        for m in PAT.finditer(doc):
+            counts[m.group()] += 1
+    return counts
 
 
 def run_train_bpe(
@@ -78,10 +78,7 @@ def run_train_bpe(
     **kwargs,
 ) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
 
-
-
-    num_processes =  os.cpu_count() or 1
-
+    num_processes = os.cpu_count() or 1
 
     vocab: dict[int, bytes] = {i: bytes([i]) for i in range(256)}
     for sp in special_tokens:
@@ -124,9 +121,10 @@ def run_train_bpe(
 
 
 if __name__ == "__main__":
-    path = "/home/ihang/assignment1-basics/data/TinyStoriesV2-GPT4-train.txt"
+    file = "owt_train"
+    path = f"/home/ihang/assignment1-basics/data/{file}.txt"
     v, m = run_train_bpe(path, 32000, ["<|endoftext|>"])
-    with open("vocab_TinyStories_train.pkl", "wb") as f:
+    with open(f"vocab_{file}.pkl", "wb") as f:
         pickle.dump(v, f)
-    with open("merges_TinyStories_train.pkl", "wb") as f:
+    with open(f"merges_{file}.pkl", "wb") as f:
         pickle.dump(m, f)

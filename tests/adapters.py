@@ -2,12 +2,20 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterable
-from typing import IO, Any, BinaryIO
+from typing import IO, Any, BinaryIO, Iterator
 
 import numpy.typing as npt
 import torch
 from jaxtyping import Bool, Float, Int
 from torch import Tensor
+from collections import Counter
+from multiprocessing import Pool
+
+import regex as re
+from tqdm import tqdm
+
+from rs_bpe import train_bpe
+import pickle
 
 
 def run_linear(
@@ -539,6 +547,80 @@ def run_load_checkpoint(
     raise NotImplementedError
 
 
+class Tokenizer:
+    def __init__(self, vocab, merges, special_tokens=None):
+        self.vocab = dict(vocab)
+        self.merges = merges
+        self.special_tokens = special_tokens or [] 
+        self.PAT = re.compile(r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""")
+
+        self.token_to_id = {tok: i for i, tok in self.vocab.items()}
+
+        for sp in self.special_tokens:
+            b = sp.encode("utf-8")
+            if b not in self.token_to_id:
+                new_id = max(self.vocab) + 1
+                self.vocab[new_id] = b
+                self.token_to_id[b] = new_id
+
+        self.merge_rank = {mer: i for i, mer in enumerate(self.merges)}
+
+        if self.special_tokens:
+            alts = sorted(self.special_tokens, key=len, reverse=True)
+            self._special_re = re.compile("(" + "|".join(re.escape(s) for s in alts) + ")")
+            self._special_set = set(self.special_tokens)
+        else:
+            self._special_re = None
+            self._special_set = set()
+
+    def pre_tokenization(self, text: str):
+        return [t.group().encode("utf-8") for t in self.PAT.finditer(text)]
+
+    def tokenize(self, pre_token: bytes) -> list[int]:
+        parts = [bytes([b]) for b in pre_token]
+
+        while len(parts) > 1:
+            best_rank, best_i = None, None
+            for i in range(len(parts) - 1):
+                r = self.merge_rank.get((parts[i], parts[i + 1]))
+                if r is not None and (best_rank is None or r < best_rank):
+                    best_rank, best_i = r, i
+            if best_i is None:
+                break
+            parts[best_i : best_i + 2] = [parts[best_i] + parts[best_i + 1]]
+
+        return [self.token_to_id[p] for p in parts]
+
+    def encode(self, text: str) -> list[int]:
+        pieces = self._special_re.split(text) if self._special_re else [text]
+        ids = []
+        for piece in pieces:
+            if not piece:
+                continue
+            if piece in self._special_set:
+                ids.append(self.token_to_id[piece.encode("utf-8")])
+            else:
+                for pt in self.pre_tokenization(piece):
+                    ids.extend(self.tokenize(pt))
+        return ids
+
+    def encode_iterable(self, iterable: Iterable[str]) -> Iterator[int]:
+        for chunk in iterable:
+            yield from self.encode(chunk)
+
+    def decode(self, ids: list[int]) -> str:
+        data = b"".join(self.vocab[i] for i in ids)
+        return data.decode("utf-8", errors="replace")
+
+    @staticmethod
+    def from_files(cls, vocab_filepath, merges_filepath, special_tokens=None):
+        with open(merges_filepath,'rb') as f:
+            m=pickle.load(f)
+        with open(vocab_filepath,'rb') as f:
+            v=pickle.load(f)
+        return cls(v,m,special_tokens)
+
+
 def get_tokenizer(
     vocab: dict[int, bytes],
     merges: list[tuple[bytes, bytes]],
@@ -559,7 +641,7 @@ def get_tokenizer(
     Returns:
         A BPE tokenizer that uses the provided vocab, merges, and special tokens.
     """
-    raise NotImplementedError
+    return Tokenizer(vocab,merges,special_tokens)
 
 
 # def run_train_bpe(
@@ -590,76 +672,67 @@ def get_tokenizer(
 #                 Merges are ordered by order of creation.
 #     """
 #     raise NotImplementedError
-import os
-import pickle
-import time
-from collections import Counter
-from multiprocessing import Pool
-from typing import BinaryIO
 
-import regex as re
-from tqdm import tqdm
-
-from rs_bpe import train_bpe
 
 PAT = re.compile(r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""")
 
 
 def find_chunk_boundaries(
-        file: BinaryIO,
-        desired_num_chunks: int,
-        split_special_token: bytes,
-    ) -> list[int]:
+    file: BinaryIO,
+    desired_num_chunks: int,
+    split_special_token: bytes,
+) -> list[int]:
 
-        file.seek(0, os.SEEK_END)
-        file_size = file.tell()
+    file.seek(0, os.SEEK_END)
+    file_size = file.tell()
 
-        chunk_size = file_size // desired_num_chunks
-        boundaries = [i * chunk_size for i in range(desired_num_chunks + 1)]
-        boundaries[-1] = file_size
+    chunk_size = file_size // desired_num_chunks
+    boundaries = [i * chunk_size for i in range(desired_num_chunks + 1)]
+    boundaries[-1] = file_size
 
-        mini_chunk_size = 4096
-        overlap = len(split_special_token) - 1
+    mini_chunk_size = 4096
+    overlap = len(split_special_token) - 1
 
-        for bi in range(1, len(boundaries) - 1):
-            position = boundaries[bi]
-            file.seek(position)
-            tail = b""
-            while True:
-                mini_chunk = file.read(mini_chunk_size)
-                if not mini_chunk:
-                    boundaries[bi] = file_size
-                    break
-                # keep the previous tail so a token split across two reads is still found
-                window = tail + mini_chunk
-                found_at = window.find(split_special_token)
-                if found_at != -1:
-                    boundaries[bi] = position - len(tail) + found_at
-                    break
-                position += len(mini_chunk)
-                tail = window[-overlap:] if overlap else b""
+    for bi in range(1, len(boundaries) - 1):
+        position = boundaries[bi]
+        file.seek(position)
+        tail = b""
+        while True:
+            mini_chunk = file.read(mini_chunk_size)
+            if not mini_chunk:
+                boundaries[bi] = file_size
+                break
+            # keep the previous tail so a token split across two reads is still found
+            window = tail + mini_chunk
+            found_at = window.find(split_special_token)
+            if found_at != -1:
+                boundaries[bi] = position - len(tail) + found_at
+                break
+            position += len(mini_chunk)
+            tail = window[-overlap:] if overlap else b""
 
-        return sorted(set(boundaries))
+    return sorted(set(boundaries))
+
 
 def _count_chunk(args) -> Counter:
-        input_path, start, end, special_tokens = args
-        with open(input_path, "rb") as f:
-            f.seek(start)
-            text = f.read(end - start).decode("utf-8")
+    input_path, start, end, special_tokens = args
+    with open(input_path, "rb") as f:
+        f.seek(start)
+        text = f.read(end - start).decode("utf-8")
 
-        text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
 
-        if special_tokens:
-            split_pat = "|".join(re.escape(s) for s in sorted(special_tokens, key=len, reverse=True))
-            documents = re.split(split_pat, text)
-        else:
-            documents = [text]
+    if special_tokens:
+        split_pat = "|".join(re.escape(s) for s in sorted(special_tokens, key=len, reverse=True))
+        documents = re.split(split_pat, text)
+    else:
+        documents = [text]
 
-        counts: Counter = Counter()
-        for doc in documents:
-            for m in PAT.finditer(doc):
-                counts[m.group()] += 1
-        return counts
+    counts: Counter = Counter()
+    for doc in documents:
+        for m in PAT.finditer(doc):
+            counts[m.group()] += 1
+    return counts
 
 
 def run_train_bpe(
@@ -669,10 +742,7 @@ def run_train_bpe(
     **kwargs,
 ) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
 
-
-
-    num_processes =  os.cpu_count() or 1
-
+    num_processes = os.cpu_count() or 1
 
     vocab: dict[int, bytes] = {i: bytes([i]) for i in range(256)}
     for sp in special_tokens:
@@ -685,7 +755,6 @@ def run_train_bpe(
     else:
         boundaries = [0, os.path.getsize(input_path)]
 
-    t0 = time.time()
     jobs = [(input_path, s, e, special_tokens) for s, e in zip(boundaries, boundaries[1:])]
     total: Counter = Counter()
     if num_processes > 1 and len(jobs) > 1:
@@ -697,13 +766,10 @@ def run_train_bpe(
         for job in tqdm(jobs, desc="Counting words", unit="chunk"):
             total.update(_count_chunk(job))
     words = [(list(w.encode("utf-8")), c) for w, c in total.items()]
-    # print(f"[bpe] {len(words):,} unique words, {sum(total.values()):,} total (pretokenized in {time.time() - t0:.2f}s)")
 
     num_merges = max(vocab_size - len(vocab), 0)
-    # print(f"[bpe] training {num_merges:,} merges in Rust")
-    t1 = time.time()
+
     _, rs_merges = train_bpe(words, num_merges)  # type: ignore
-    # print(f"[bpe] trained {len(rs_merges):,} merges in {time.time() - t1:.2f}s")
 
     merges: list[tuple[bytes, bytes]] = []
     for a, b in rs_merges:
