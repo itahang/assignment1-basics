@@ -168,3 +168,5 @@ data/
 
 #tokens 
 tokenized/
+pre_merge/
+encoded/

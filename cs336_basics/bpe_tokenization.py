@@ -15,9 +15,7 @@ PAT = re.compile(r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\
 
 
 def find_chunk_boundaries(
-    file: BinaryIO,
-    desired_num_chunks: int,
-    split_special_token: bytes,
+    file: BinaryIO, desired_num_chunks: int, split_special_token: bytes, mini_chunk_size=4096
 ) -> list[int]:
 
     file.seek(0, os.SEEK_END)
@@ -26,8 +24,6 @@ def find_chunk_boundaries(
     chunk_size = file_size // desired_num_chunks
     boundaries = [i * chunk_size for i in range(desired_num_chunks + 1)]
     boundaries[-1] = file_size
-
-    mini_chunk_size = 4096
     overlap = len(split_special_token) - 1
 
     for bi in range(1, len(boundaries) - 1):

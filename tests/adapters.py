@@ -1,21 +1,20 @@
 from __future__ import annotations
 
 import os
+import pickle
+from collections import Counter
 from collections.abc import Iterable
+from multiprocessing import Pool
 from typing import IO, Any, BinaryIO, Iterator
 
 import numpy.typing as npt
+import regex as re
 import torch
 from jaxtyping import Bool, Float, Int
 from torch import Tensor
-from collections import Counter
-from multiprocessing import Pool
-
-import regex as re
 from tqdm import tqdm
 
 from rs_bpe import train_bpe
-import pickle
 
 
 def run_linear(
@@ -644,43 +643,13 @@ def get_tokenizer(
     return Tokenizer(vocab, merges, special_tokens)
 
 
-# def run_train_bpe(
-#     input_path: str | os.PathLike,
-#     vocab_size: int,
-#     special_tokens: list[str],
-#     **kwargs,
-# ) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
-#     """Given the path to an input corpus, run train a BPE tokenizer and
-#     output its vocabulary and merges.
-
-#     Args:
-#         input_path (str | os.PathLike): Path to BPE tokenizer training data.
-#         vocab_size (int): Total number of items in the tokenizer's vocabulary (including special tokens).
-#         special_tokens (list[str]): A list of string special tokens to be added to the tokenizer vocabulary.
-#             These strings will never be split into multiple tokens, and will always be
-#             kept as a single token. If these special tokens occur in the `input_path`,
-#             they are treated as any other string.
-
-#     Returns:
-#         tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
-#             vocab:
-#                 The trained tokenizer vocabulary, a mapping from int (token ID in the vocabulary)
-#                 to bytes (token bytes)
-#             merges:
-#                 BPE merges. Each list item is a tuple of bytes (<token1>, <token2>),
-#                 representing that <token1> was merged with <token2>.
-#                 Merges are ordered by order of creation.
-#     """
-#     raise NotImplementedError
 
 
 PAT = re.compile(r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""")
 
 
 def find_chunk_boundaries(
-    file: BinaryIO,
-    desired_num_chunks: int,
-    split_special_token: bytes,
+    file: BinaryIO, desired_num_chunks: int, split_special_token: bytes, mini_chunk_size=4096
 ) -> list[int]:
 
     file.seek(0, os.SEEK_END)
@@ -689,8 +658,6 @@ def find_chunk_boundaries(
     chunk_size = file_size // desired_num_chunks
     boundaries = [i * chunk_size for i in range(desired_num_chunks + 1)]
     boundaries[-1] = file_size
-
-    mini_chunk_size = 4096
     overlap = len(split_special_token) - 1
 
     for bi in range(1, len(boundaries) - 1):
@@ -734,7 +701,6 @@ def _count_chunk(args) -> Counter:
             counts[m.group()] += 1
     return counts
 
-
 def run_train_bpe(
     input_path: str | os.PathLike,
     vocab_size: int,
@@ -768,7 +734,6 @@ def run_train_bpe(
     words = [(list(w.encode("utf-8")), c) for w, c in total.items()]
 
     num_merges = max(vocab_size - len(vocab), 0)
-
     _, rs_merges = train_bpe(words, num_merges)  # type: ignore
 
     merges: list[tuple[bytes, bytes]] = []

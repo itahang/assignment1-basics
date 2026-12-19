@@ -50,3 +50,12 @@ line-length = 120
 [tool.ruff.lint]
 extend-select = ["UP"]
 ignore = ["F722"]
+
+select = [
+    "E", "W",   # pycodestyle errors/warnings (PEP 8)
+    "F",        # pyflakes (unused imports, undefined names)
+    "I",        # isort (import sorting)
+    "UP",       # pyupgrade (modern syntax, e.g. X | None)
+    "B",        # bugbear (common bugs)
+    "N",        # pep8-naming
+]
