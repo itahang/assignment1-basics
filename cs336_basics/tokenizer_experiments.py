@@ -1,6 +1,8 @@
 import random
 import os
 from tokenizer import Tokenizer
+from pathlib import Path
+
 
 def sample_documents(path, n=10, delim="<|endoftext|>", seed=0):
     rng = random.Random(seed)
@@ -18,15 +20,27 @@ def sample_documents(path, n=10, delim="<|endoftext|>", seed=0):
                     break
                 buf += chunk
             parts = buf.split(delim_b)
-            if len(parts) >= 3:         
+            if len(parts) >= 3:
                 doc = parts[1].decode("utf-8", errors="ignore").strip()
                 if doc:
                     docs.append(doc)
     return docs
 
+
 def question1():
-    docs = sample_documents("/home/ihang/assignment1-basics/data/TinyStoriesV2-GPT4-train.txt")
-    tkn:Tokenizer = Tokenizer.from_files(Tokenizer,"/home/ihang/assignment1-basics/tokens/vocab_TinyStories_train.pkl","/home/ihang/assignment1-basics/tokens/merges_TinyStories_train.pkl","<|endoftext|>")
+    
+    print("For OWT")
+    
+    path_gpt = Path("data") / "owt_train.txt"
+    docs = sample_documents(str(path_gpt))
+    owt_vocab = Path("tokenized") / "vocab_owt_train.pkl"
+    owt_merge = Path("tokenized") / "merges_owt_train.pkl"
+    tkn: Tokenizer = Tokenizer.from_files(
+        Tokenizer,
+        owt_vocab,
+        owt_merge,
+        "<|endoftext|>",
+    )
 
     total_bytes = 0
     total_tokens = 0
@@ -40,9 +54,10 @@ def question1():
     print("Encoded size as u32 (bytes):", total_tokens * 4)
     print("Encoded size as u16 (bytes):", total_tokens * 2)
 
+
 def main():
     question1()
-    
+
 
 if __name__ == "__main__":
     main()

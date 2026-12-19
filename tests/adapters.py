@@ -551,7 +551,7 @@ class Tokenizer:
     def __init__(self, vocab, merges, special_tokens=None):
         self.vocab = dict(vocab)
         self.merges = merges
-        self.special_tokens = special_tokens or [] 
+        self.special_tokens = special_tokens or []
         self.PAT = re.compile(r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""")
 
         self.token_to_id = {tok: i for i, tok in self.vocab.items()}
@@ -614,11 +614,11 @@ class Tokenizer:
 
     @staticmethod
     def from_files(cls, vocab_filepath, merges_filepath, special_tokens=None):
-        with open(merges_filepath,'rb') as f:
-            m=pickle.load(f)
-        with open(vocab_filepath,'rb') as f:
-            v=pickle.load(f)
-        return cls(v,m,special_tokens)
+        with open(merges_filepath, "rb") as f:
+            m = pickle.load(f)
+        with open(vocab_filepath, "rb") as f:
+            v = pickle.load(f)
+        return cls(v, m, special_tokens)
 
 
 def get_tokenizer(
@@ -641,7 +641,7 @@ def get_tokenizer(
     Returns:
         A BPE tokenizer that uses the provided vocab, merges, and special tokens.
     """
-    return Tokenizer(vocab,merges,special_tokens)
+    return Tokenizer(vocab, merges, special_tokens)
 
 
 # def run_train_bpe(

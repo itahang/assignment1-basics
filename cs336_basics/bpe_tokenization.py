@@ -4,6 +4,7 @@ import time
 from collections import Counter
 from multiprocessing import Pool
 from typing import BinaryIO
+from pathlib import Path
 
 import regex as re
 from tqdm import tqdm
@@ -121,10 +122,13 @@ def run_train_bpe(
 
 
 if __name__ == "__main__":
-    file = "owt_train"
-    path = f"/home/ihang/assignment1-basics/data/{file}.txt"
+    data_path = Path("data")
+    file_name = "TinyStoriesV2-GPT4-train.txt"
+    path_tokenized = Path("tokenized")
+
+    path = data_path / file_name
     v, m = run_train_bpe(path, 32000, ["<|endoftext|>"])
-    with open(f"vocab_{file}.pkl", "wb") as f:
+    with open(path_tokenized / "vocab_gpt_train.pkl", "wb") as f:
         pickle.dump(v, f)
-    with open(f"merges_{file}.pkl", "wb") as f:
+    with open(path_tokenized / "merges_gpt_train.pkl", "wb") as f:
         pickle.dump(m, f)
