@@ -643,8 +643,6 @@ def get_tokenizer(
     return Tokenizer(vocab, merges, special_tokens)
 
 
-
-
 PAT = re.compile(r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""")
 
 
@@ -700,6 +698,7 @@ def _count_chunk(args) -> Counter:
         for m in PAT.finditer(doc):
             counts[m.group()] += 1
     return counts
+
 
 def run_train_bpe(
     input_path: str | os.PathLike,

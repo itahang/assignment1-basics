@@ -1,5 +1,6 @@
-from collections.abc import Iterable, Iterator
 import pickle
+from collections.abc import Iterable, Iterator
+
 import regex as re
 
 

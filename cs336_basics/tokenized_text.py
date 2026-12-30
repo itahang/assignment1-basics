@@ -71,14 +71,10 @@ def make_boundaries(input_path: Path) -> list[int]:
         return find_chunk_boundaries(f, n_chunks, EOT.encode("utf-8"))
 
 
-def encode_chunks(
-    cfg: DatasetConfig, input_path: Path, chunk_dir: Path, workers: int
-) -> dict[int, int]:
+def encode_chunks(cfg: DatasetConfig, input_path: Path, chunk_dir: Path, workers: int) -> dict[int, int]:
     b = make_boundaries(input_path)
     num = len(b) - 1
-    tasks = (
-        (input_path, s, e, i, chunk_dir) for i, (s, e) in enumerate(zip(b, b[1:]))
-    )
+    tasks = ((input_path, s, e, i, chunk_dir) for i, (s, e) in enumerate(zip(b, b[1:])))
 
     counts: dict[int, int] = {}
     with Pool(
@@ -86,9 +82,7 @@ def encode_chunks(
         initializer=init_worker,
         initargs=(cfg.vocab, cfg.merges, [EOT]),
     ) as p:
-        for done, (tag, n_tokens) in enumerate(
-            p.imap_unordered(worker, tasks), start=1
-        ):
+        for done, (tag, n_tokens) in enumerate(p.imap_unordered(worker, tasks), start=1):
             counts[tag] = n_tokens
             print(f"\rchunk {done}/{num}", end="", flush=True)
     print()

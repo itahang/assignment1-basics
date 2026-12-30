@@ -14,14 +14,30 @@ dependencies = [
     "pytest-timeout",
     "regex>=2026.3.32", # more powerful regex than the builtin `re` module
     "tiktoken>=0.12.0",
-    "torch~=2.11.0",
     "tqdm>=4.67",
     "wandb>=0.25",
     "ty>=0.0.26",
     "ruff>=0.15.8",
     "maturin>=1.16.0",
     "ipykernel>=7.4.0",
+    "torch>=2.11.0",
+    "torchvision>=0.26.0",
+    "rs-bpe",
 ]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+  { index = "pytorch-cu128", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+torchvision = [
+  { index = "pytorch-cu128", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+rs-bpe = { path = "rs_bpe-0.1.0-cp39-abi3-win_amd64.whl" }
 
 [build-system]
 requires = ["uv_build>=0.11.0,<0.12.0"]

@@ -3,13 +3,12 @@ import pickle
 import time
 from collections import Counter
 from multiprocessing import Pool
-from typing import BinaryIO
 from pathlib import Path
+from typing import BinaryIO
 
 import regex as re
-from tqdm import tqdm
-
 from rs_bpe import train_bpe
+from tqdm import tqdm
 
 PAT = re.compile(r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""")
 
@@ -124,7 +123,7 @@ if __name__ == "__main__":
 
     path = data_path / file_name
     v, m = run_train_bpe(path, 32000, ["<|endoftext|>"])
-    with open(path_tokenized / "vocab_gpt_train.pkl", "wb") as f:
+    with open(path_tokenized / "vocab_gpt_valid.pkl", "wb") as f:
         pickle.dump(v, f)
-    with open(path_tokenized / "merges_gpt_train.pkl", "wb") as f:
+    with open(path_tokenized / "merges_gpt_valid.pkl", "wb") as f:
         pickle.dump(m, f)

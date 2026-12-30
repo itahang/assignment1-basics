@@ -73,7 +73,7 @@ def learn(text: str, iterations: int):
             break
         max_pair = get_max_pair(pair_count)
         merges.append(max_pair)
-        pre_tokens = merge(vocab, pre_tokens, max_pair)
+        pre_tokens = merge(vocab, pre_tokens, max_pair)  # type: ignore
     return vocab, merges
 
 
